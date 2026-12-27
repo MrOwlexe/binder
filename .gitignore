@@ -1,0 +1,12 @@
+# Залежності та збірки
+node_modules/
+dist/
+release/
+*.log
+
+# Особисті файли: шаблони, документи, копії даних. Ніколи не публікуються.
+personal/
+.claude/
+.agents/
+.env*
+.DS_Store
