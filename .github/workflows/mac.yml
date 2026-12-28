@@ -1,6 +1,6 @@
 # Збирає Binder для Mac на справжньому Mac, перевіряє його й додає до чернетки релізу.
 name: Mac
-run-name: Mac ${{ inputs.release || 'check' }}
+run-name: Mac ${{ inputs.runner }} ${{ inputs.release || 'check' }}
 
 on:
   workflow_dispatch:
@@ -8,13 +8,16 @@ on:
       release:
         description: Tag of the draft release to add files to. Empty means only build and check.
         required: false
+      runner:
+        description: Kind of Mac to build on.
+        default: macos-15
 
 permissions:
   contents: write
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
