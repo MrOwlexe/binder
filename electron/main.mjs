@@ -11,7 +11,7 @@ import { manualVariables, renderSnippet, snippetText, snippetTitle } from '../sh
 import { TriggerMatcher } from '../shared/triggers.mjs';
 import { BrowserBridge, BROWSER_NAMES } from './bridge.mjs';
 import { chooseBrowser, findBrowser, openBrowsers, openTab } from './browsers.mjs';
-import { DEFAULT_SETTINGS, DEFAULT_SNIPPETS } from './defaults.mjs';
+import { DEFAULT_SETTINGS } from './defaults.mjs';
 import { eraseCharacters, KeyboardWatcher, pasteContent, writeClipboard } from './keyboard.mjs';
 import { AutomationRunner } from './runner.mjs';
 import { dailyBackup, JsonFile } from './store.mjs';
@@ -750,9 +750,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     await dailyBackup(dataDirectory, Object.values(files).map((file) => file.filePath)).catch(console.error);
-    const isNew = await fs.access(files.snippets.filePath).then(() => false, () => true);
     await Promise.all(Object.values(files).map((file) => file.load()));
-    if (isNew && !files.snippets.value.length) await files.snippets.save(DEFAULT_SNIPPETS);
     workTabs.restore(files.seenTabs.value);
     refreshTriggers();
     setLanguage(settings().language);

@@ -18,7 +18,10 @@ switch arguments[1] {
 case "click":
     let point = CGPoint(x: Double(arguments[2])!, y: Double(arguments[3])!)
     for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+        let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)!
+        // Без цього система не вважає натискання кліком.
+        if type != .mouseMoved { event.setIntegerValueField(.mouseEventClickState, value: 1) }
+        event.post(tap: .cghidEventTap)
         usleep(120_000)
     }
 case "type":

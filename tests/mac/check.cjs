@@ -100,8 +100,20 @@ async function checkProgram() {
     const { bounds } = await windowOf(app, 'menu');
     await sleep(400);
     screen('menu-screen');
-    hands('click', bounds.x + bounds.width / 2, bounds.y + 90);
-    ok('a real click runs the automation', Boolean(await until(async () => (await state()).run?.automationId === 'one', 6000)));
+    const menu = await view(app, 'menu');
+    await menu.evaluate(() => {
+      window.seen = [];
+      for (const type of ['pointermove', 'pointerdown', 'pointerup', 'click']) window.addEventListener(type, () => window.seen.push(type), true);
+    });
+    const press = () => hands('click', bounds.x + bounds.width / 2, bounds.y + 90);
+    press();
+    const clicked = await until(async () => (await state()).run?.automationId === 'one', 6000);
+    ok('a real click runs the automation', Boolean(clicked), JSON.stringify(await menu.evaluate(() => [...new Set(window.seen)])));
+    if (!clicked) {
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('view=menu')).setFocusable(true));
+      press();
+      console.log('     with a focusable window:', Boolean(await until(async () => (await state()).run?.automationId === 'one', 6000)), '| in front:', hands('front'), '|', JSON.stringify(await menu.evaluate(() => [...new Set(window.seen)])));
+    }
     ok('the click does not switch apps', hands('front') === 'TextEdit', hands('front'));
     shortcut();
     ok('the same shortcut closes the menu', Boolean(await until(async () => !(await windowOf(app, 'menu')).visible, 5000)));
@@ -121,6 +133,22 @@ async function checkProgram() {
     await main.screenshot({ path: path.join(shots, 'settings.png') });
   } finally {
     attempt(() => run('pkill', '-x', 'TextEdit'));
+    await app.close();
+  }
+}
+
+/** Новий користувач бачить порожню програму: жодних чужих шаблонів чи автоматизацій. */
+async function checkEmpty() {
+  const data = path.join(work, 'new-user');
+  fs.mkdirSync(data);
+  const app = await start(built, data, 17403);
+  try {
+    const main = await view(app, 'main');
+    await sleep(3500);
+    const counts = await main.evaluate(async () => [(await window.binder.listSnippets()).length, (await window.binder.listAutomations()).length, (await window.binder.listWorkTabs()).length, (await window.binder.listHistory()).length]);
+    ok('a new user starts with an empty Binder', counts.join() === '0,0,0,0', counts.join());
+    await main.screenshot({ path: path.join(shots, 'empty.png') });
+  } finally {
     await app.close();
   }
 }
@@ -209,7 +237,7 @@ async function checkUpdate() {
   ok('works on Intel and Apple Silicon', run('lipo', '-archs', path.join(built, 'Contents/MacOS/Binder')).split(' ').sort().join() === 'arm64,x86_64');
   const requirement = attempt(() => run('codesign', '-d', '-r-', built));
   ok('the signature does not depend on the version', /certificate leaf/.test(requirement), requirement);
-  for (const [name, check] of [['program', checkProgram], ['browser', checkBrowser], ['update', checkUpdate]]) {
+  for (const [name, check] of [['new user', checkEmpty], ['program', checkProgram], ['browser', checkBrowser], ['update', checkUpdate]]) {
     console.log(`--- ${name}`);
     try {
       await check();
