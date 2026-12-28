@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, shell, systemPreferences, Tray } from 'electron';
 import electronUpdater from 'electron-updater';
 import { setLanguage, t } from '../shared/i18n.mjs';
+import { hotkeyLabel, isMac } from '../shared/platform.mjs';
 import { nameSteps } from '../shared/steps.mjs';
 import { manualVariables, renderSnippet, snippetText, snippetTitle } from '../shared/templates.mjs';
 import { TriggerMatcher } from '../shared/triggers.mjs';
@@ -45,9 +46,11 @@ let tray = null;
 let quitting = false;
 let expanding = false;
 let menuWindow = null;
+let menuPlace = null;
 let hotkeyError = null;
 let menuHotkeyError = null;
 let keyboardError = null;
+let needsAccess = false;
 let paletteState = null;
 
 const extensionSource = () => (app.isPackaged ? path.join(process.resourcesPath, 'binder-bridge') : path.join(here, '..', 'extension'));
@@ -82,11 +85,15 @@ function reportError(error) {
 
 const workTabs = new WorkTabs({ bridge, list: () => files.workTabs.value || [], isBusy: () => runner.active });
 
-// Переносна копія не має куди встановлювати оновлення, а на macOS для цього потрібен підпис.
+// Переносна копія не має куди встановлювати оновлення.
 const updater = new Updater({
   autoUpdater: electronUpdater.autoUpdater,
-  enabled: app.isPackaged && process.platform === 'win32' && !process.env.PORTABLE_EXECUTABLE_FILE,
-  isBusy: () => runner.active
+  enabled: app.isPackaged && (isMac || process.platform === 'win32') && !process.env.PORTABLE_EXECUTABLE_FILE,
+  isBusy: () => runner.active,
+  // На Mac вікна закриваються ще до виходу: інакше вони лише сховалися б і зупинили оновлення.
+  beforeInstall: () => {
+    quitting = true;
+  }
 });
 
 const icon = nativeImage.createFromPath(path.join(here, 'assets', 'icon.png'));
@@ -148,7 +155,8 @@ function openMain({ hidden = false } = {}) {
       minHeight: 620,
       title: 'Binder',
       // Кнопки вікна лежать просто на краєвиді, без окремої смуги заголовка.
-      ...(process.platform === 'win32' && { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#d6d6d6', height: 36 } })
+      ...(process.platform === 'win32' && { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#d6d6d6', height: 36 } }),
+      ...(isMac && { titleBarStyle: 'hidden', trafficLightPosition: { x: 24, y: 18 } })
     });
     if (!hidden) mainWindow.once('ready-to-show', () => mainWindow?.show());
     followPointer(mainWindow);
@@ -179,7 +187,8 @@ function reportInfo(title, body) {
 const MENU_WIDTH = 264;
 
 function createHelperWindows() {
-  const shared = { frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true };
+  // На Mac це панелі: вони не роблять Binder активною програмою, тому людина лишається у своїй.
+  const shared = { ...(isMac && { type: 'panel', acceptFirstMouse: true }), frame: false, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true };
   paletteWindow = createWindow('palette', { ...shared, minimizable: true, width: 640, height: 460, title: 'Binder' });
   paletteWindow.on('blur', () => {
     if (paletteState?.mode === 'search') hidePalette();
@@ -189,10 +198,13 @@ function createHelperWindows() {
   menuWindow = createWindow('menu', { ...shared, focusable: false, width: MENU_WIDTH, height: MENU_WIDTH, title: 'Binder' });
   menuWindow.on('moved', () => {
     const [x, y] = menuWindow.getPosition();
+    // На Mac подія приходить і тоді, коли вікно ставить сам Binder.
+    if (menuPlace?.x === x && menuPlace?.y === y) return;
     files.settings.save({ ...files.settings.value, menuPosition: { x, y } }).catch(reportError);
   });
   for (const window of [paletteWindow, runWindow, menuWindow]) {
     window.setAlwaysOnTop(true, 'pop-up-menu');
+    if (isMac) window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     window.on('close', (event) => {
       if (quitting) return;
       event.preventDefault();
@@ -214,6 +226,7 @@ function appState() {
     platform: process.platform,
     hotkeyError,
     menuHotkeyError,
+    needsAccess,
     keyboardError: keyboardError && t('Could not watch the keyboard: {error}', { error: keyboardError }),
     canLaunchAtLogin: app.isPackaged,
     recovered: Object.entries(files).filter(([, file]) => file.recovered).map(([name]) => name),
@@ -227,8 +240,9 @@ function appState() {
 const publishState = () => broadcast('state', appState());
 
 function createTray() {
-  tray = new Tray(path.join(here, 'assets', 'tray.png'));
-  tray.on('click', () => openMain());
+  // У рядку меню Mac значок має бути одноколірним, а клік по ньому відкриває меню.
+  tray = new Tray(path.join(here, 'assets', isMac ? 'trayTemplate.png' : 'tray.png'));
+  if (!isMac) tray.on('click', () => openMain());
   updateTray();
 }
 
@@ -238,8 +252,8 @@ function updateTray() {
   tray.setToolTip(expanderEnabled ? t('Binder: codes are on') : t('Binder: codes are paused'));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: t('Open Binder'), click: () => openMain() },
-    { label: t('Quick search ({hotkey})', { hotkey: paletteHotkey.replace('Control', 'Ctrl') }), click: () => showSearch() },
-    { label: t('Automation menu ({hotkey})', { hotkey: menuHotkey.replace('Control', 'Ctrl') }), click: () => toggleMenu() },
+    { label: t('Quick search ({hotkey})', { hotkey: hotkeyLabel(paletteHotkey, '+') }), click: () => showSearch() },
+    { label: t('Automation menu ({hotkey})', { hotkey: hotkeyLabel(menuHotkey, '+') }), click: () => toggleMenu() },
     { type: 'separator' },
     { label: t('Codes are on'), type: 'checkbox', checked: expanderEnabled, click: () => updateSettings({ expanderEnabled: !expanderEnabled }) },
     { type: 'separator' },
@@ -271,8 +285,7 @@ function applySettings() {
   if (app.isPackaged) {
     app.setLoginItemSettings({
       openAtLogin: settings().launchAtLogin,
-      path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
-      args: ['--hidden']
+      ...(!isMac && { path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath, args: ['--hidden'] })
     });
   }
   updateTray();
@@ -402,7 +415,8 @@ function toggleMenu() {
   const height = menuHeight(workArea);
   const { x, y } = saved || { x: cursor.x - MENU_WIDTH / 2, y: cursor.y - 24 };
   const within = (value, start, length, size) => Math.round(Math.min(Math.max(value, start + 8), start + length - size - 8));
-  menuWindow.setBounds({ x: within(x, workArea.x, workArea.width, MENU_WIDTH), y: within(y, workArea.y, workArea.height, height), width: MENU_WIDTH, height });
+  menuPlace = { x: within(x, workArea.x, workArea.width, MENU_WIDTH), y: within(y, workArea.y, workArea.height, height) };
+  menuWindow.setBounds({ ...menuPlace, width: MENU_WIDTH, height });
   menuWindow.showInactive();
 }
 
@@ -660,6 +674,11 @@ const handlers = {
   'settings:save': updateSettings,
   'update:check': () => updater.check(),
   'update:install': () => updater.install(),
+  'app:allow-access': () => {
+    // Виклик із true додає Binder до списку в налаштуваннях Mac.
+    systemPreferences.isTrustedAccessibilityClient(true);
+    return shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+  },
   'app:open-data': () => shell.openPath(dataDirectory),
   'app:copy-text': (text) => clipboard.writeText(String(text)),
   'app:open-main': () => {
@@ -693,12 +712,29 @@ for (const [channel, handler] of Object.entries(handlers)) {
 
 // ---------- Запуск ----------
 
+/** Mac дозволяє стежити за клавіатурою лише після згоди людини: чекаємо на неї й починаємо без перезапуску. */
+function startKeyboard() {
+  needsAccess = isMac && !systemPreferences.isTrustedAccessibilityClient(false);
+  keyboardError = null;
+  if (needsAccess) {
+    setTimeout(startKeyboard, 2000);
+  } else {
+    try {
+      keyboard.start();
+    } catch (error) {
+      keyboardError = error.message;
+    }
+  }
+  publishState();
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.setAppUserModelId('com.binder.desktop');
   nativeTheme.themeSource = 'dark';
-  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.getApplicationMenu() : null);
+  // На Mac без меню «Edit» не працювали б ⌘C і ⌘V.
+  Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
   app.on('second-instance', () => openMain());
   app.on('activate', () => openMain());
   app.on('before-quit', () => {
@@ -724,14 +760,9 @@ if (!app.requestSingleInstanceLock()) {
     createTray();
     createHelperWindows();
     applySettings();
-    openMain({ hidden: START_HIDDEN });
+    openMain({ hidden: START_HIDDEN || (isMac && app.getLoginItemSettings().wasOpenedAtLogin) });
 
-    try {
-      keyboard.start();
-    } catch (error) {
-      keyboardError = error.message;
-      publishState();
-    }
+    startKeyboard();
     await prepareExtension().catch(reportError);
     await bridge.start();
     workTabs.start();

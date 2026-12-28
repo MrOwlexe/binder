@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { msg, t } from '../shared/i18n.mjs';
+import { hotkeyLabel } from '../shared/platform.mjs';
 import { api } from './lib/api.js';
 import { Automations } from './screens/Automations.jsx';
 import { History } from './screens/History.jsx';
@@ -8,7 +9,7 @@ import { Settings } from './screens/Settings.jsx';
 import { Tabs } from './screens/Tabs.jsx';
 import { Templates } from './screens/Templates.jsx';
 import { UpdateButton } from './components/Update.jsx';
-import { hotkeyLabel, Icon, Switch, ToastProvider, useAutoSavedList, useToast } from './components/ui.jsx';
+import { Icon, Switch, ToastProvider, useAutoSavedList, useToast } from './components/ui.jsx';
 
 const SECTIONS = [
   ['templates', msg('Templates')],
@@ -73,6 +74,12 @@ function Workspace() {
       <Scene section={section} />
       <Sidebar section={section} onSelect={(id) => { setAutoConnect(false); setSection(id); }} onOpenBrowser={() => openSettings()} state={state} />
       <main>
+        {state.needsAccess && (
+          <div className="banner">
+            <span>{t('Your Mac has to allow Binder to type for you. Turn Binder on in System Settings, Privacy & Security, Accessibility. Codes will start working at once.')}</span>
+            <button type="button" className="button small" onClick={() => api.allowAccess().catch(toast)}>{t('Open System Settings')}</button>
+          </div>
+        )}
         {state.keyboardError && <div className="banner error">{state.keyboardError}</div>}
         {state.recovered.length > 0 && (
           <div className="banner error">

@@ -10,3 +10,4 @@ personal/
 .agents/
 .env*
 .DS_Store
+tests/mac/shots/

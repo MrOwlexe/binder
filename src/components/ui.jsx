@@ -103,7 +103,6 @@ export function ToastProvider({ children }) {
 }
 
 export const uid = (prefix) => `${prefix}-${crypto.randomUUID()}`;
-export const hotkeyLabel = (accelerator) => String(accelerator || '').replace('Control', 'Ctrl').replace('Super', 'Win').split('+').join(' + ');
 
 /**
  * Список, що зберігається сам: зміни пишуться через пів секунди після останньої,

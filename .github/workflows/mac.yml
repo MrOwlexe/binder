@@ -1,0 +1,61 @@
+# Збирає Binder для Mac на справжньому Mac, перевіряє його й додає до чернетки релізу.
+name: Mac
+run-name: Mac ${{ inputs.release || 'check' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Tag of the draft release to add files to. Empty means only build and check.
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Import the signing key
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/binder.keychain-db"
+          password="$(uuidgen)"
+          printf '%s' "$MAC_CERT_P12" | base64 --decode > "$RUNNER_TEMP/binder.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/binder.p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/binder.p12"
+          echo "MAC_SIGN_IDENTITY=$(security find-identity -p codesigning "$keychain" | awk '/Binder Self-Signed/ {print $2; exit}')" >> "$GITHUB_ENV"
+      - run: npm run build
+      - run: npx electron-builder --mac --publish never -c.npmRebuild=false
+      - name: Check the app on this Mac
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          node tests/mac/check.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-check
+          path: tests/mac/shots
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Add the files to the release
+        if: inputs.release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: gh release upload "$RELEASE" release/Binder-Mac-*.dmg release/Binder-Mac-*.zip release/Binder-Mac-*.blockmap release/latest-mac.yml --clobber

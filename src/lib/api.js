@@ -26,6 +26,7 @@ function previewApi() {
     version: 'preview',
     platform: 'win32',
     recovered: [],
+    needsAccess: false,
     canLaunchAtLogin: true,
     installedBrowsers: ['chrome'],
     bridge: { listening: true, error: null, browsers: [{ id: 'chrome', name: 'Google Chrome', connected: false, outdated: false }] },
@@ -67,6 +68,7 @@ function previewApi() {
       write('settings', { ...read('settings', {}), ...patch });
       stateListeners.forEach((callback) => callback(state()));
     },
+    allowAccess: unavailable,
     checkForUpdate: unavailable,
     installUpdate: unavailable,
     openDataFolder: unavailable,

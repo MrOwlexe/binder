@@ -508,6 +508,8 @@ export const TRANSLATIONS = {
   'Check for updates': ['Перевірити оновлення', 'Проверить обновления'],
   'This is the latest version.': ['Це найновіша версія.', 'Это последняя версия.'],
   'Binder downloads updates from GitHub. Your templates and automations stay as they are.': ['Binder завантажує оновлення з GitHub. Ваші шаблони й автоматизації лишаються без змін.', 'Binder загружает обновления с GitHub. Ваши шаблоны и автоматизации остаются без изменений.'],
+  'Your Mac has to allow Binder to type for you. Turn Binder on in System Settings, Privacy & Security, Accessibility. Codes will start working at once.': ['Mac має дозволити Binder друкувати за вас. Увімкніть Binder у «Системні параметри» → «Приватність і безпека» → «Доступність» (Accessibility). Коди запрацюють одразу.', 'Mac должен разрешить Binder печатать за вас. Включите Binder в «Системные настройки» → «Конфиденциальность и безопасность» → «Универсальный доступ» (Accessibility). Коды заработают сразу.'],
+  'Open System Settings': ['Відкрити параметри Mac', 'Открыть настройки Mac'],
   'Unknown step: {type}': ['Невідомий крок: {type}', 'Неизвестный шаг: {type}']
 };
 

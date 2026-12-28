@@ -7,11 +7,16 @@ const LOCATIONS = {
   edge: ['Microsoft/Edge/Application/msedge.exe'],
   opera: ['Programs/Opera/opera.exe', 'Programs/Opera/launcher.exe', 'Opera/opera.exe', 'Opera/launcher.exe']
 };
+const MAC_APPS = { chrome: 'Google Chrome', edge: 'Microsoft Edge', opera: 'Opera' };
+const macBinary = (name) => `${name}.app/Contents/MacOS/${name}`;
 // Порядок важливий: якщо відкрито кілька браузерів, першим беремо Chrome.
 const PROCESSES = { chrome: 'chrome', edge: 'msedge', opera: 'opera' };
 
 /** Шлях до встановленого браузера або null. */
-export function findBrowser(id, { env = process.env, exists = fs.existsSync } = {}) {
+export function findBrowser(id, { env = process.env, exists = fs.existsSync, platform = process.platform } = {}) {
+  if (platform === 'darwin') {
+    return MAC_APPS[id] ? ['/Applications', `${env.HOME}/Applications`].map((root) => `${root}/${macBinary(MAC_APPS[id])}`).find((file) => exists(file)) || null : null;
+  }
   const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter(Boolean);
   return roots.flatMap((root) => (LOCATIONS[id] || []).map((file) => path.join(root, file))).find((file) => exists(file)) || null;
 }
@@ -25,8 +30,22 @@ export function parseOpenBrowsers(output) {
   });
 }
 
+/** Те саме для Mac: кожен рядок — повний шлях запущеної програми. */
+export function parseMacBrowsers(output) {
+  const lines = String(output || '').split('\n').map((line) => line.trim());
+  return Object.entries(MAC_APPS).flatMap(([id, name]) => {
+    const file = lines.find((line) => line.endsWith(`/${macBinary(name)}`));
+    return file ? [{ id, file }] : [];
+  });
+}
+
 /** Браузери, вікна яких зараз відкриті. Фонові процеси без вікна не рахуються. */
 export function openBrowsers() {
+  if (process.platform === 'darwin') {
+    return new Promise((resolve) => {
+      execFile('/bin/ps', ['-axo', 'comm='], { timeout: 8000, maxBuffer: 8 * 1024 * 1024 }, (_error, stdout) => resolve(parseMacBrowsers(stdout)));
+    });
+  }
   if (process.platform !== 'win32') return Promise.resolve([]);
   const script = `Get-Process ${Object.values(PROCESSES).join(',')} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.Name + '|' + $_.Path }`;
   return new Promise((resolve) => {
@@ -47,4 +66,6 @@ export function openTab(file) {
   const child = spawn(file, ['about:blank'], { detached: true, stdio: 'ignore' });
   child.on('error', () => undefined);
   child.unref();
+  // На Mac нова вкладка не виводить браузер наперед сама.
+  if (process.platform === 'darwin') execFile('/usr/bin/open', ['-a', file.replace(/\/Contents\/MacOS\/.*$/, '')], () => undefined);
 }

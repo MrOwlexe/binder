@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { msg, t } from '../../shared/i18n.mjs';
+import { keys } from '../../shared/platform.mjs';
 import { textToHtml } from '../../shared/templates.mjs';
 import { plainTextFromHtml, sanitizeMagicalHtml } from '../lib/importers/magical.mjs';
 import { IconButton } from '../components/ui.jsx';
@@ -41,8 +42,8 @@ export function RichEditor({ html, text, onChange }) {
   return (
     <div className="rich-editor">
       <div className="editor-toolbar" onMouseDown={keepFocus}>
-        <button type="button" className="icon-button" title={t('Bold (Ctrl+B)')} aria-label={t('Bold')} onClick={() => run('bold')}><b>B</b></button>
-        <button type="button" className="icon-button" title={t('Italic (Ctrl+I)')} aria-label={t('Italic')} onClick={() => run('italic')}><i>I</i></button>
+        <button type="button" className="icon-button" title={keys(t('Bold (Ctrl+B)'))} aria-label={t('Bold')} onClick={() => run('bold')}><b>B</b></button>
+        <button type="button" className="icon-button" title={keys(t('Italic (Ctrl+I)'))} aria-label={t('Italic')} onClick={() => run('italic')}><i>I</i></button>
         <IconButton icon="list" label={t('List')} onClick={() => run('insertUnorderedList')} />
         <span className="toolbar-gap">{t('Insert:')}</span>
         {INSERTS.map(([name, hint]) => (

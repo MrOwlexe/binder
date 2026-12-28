@@ -131,6 +131,8 @@ main > .banner { margin: 44px 22px 0; }
 .hero .button:not(.primary) { background: var(--bg); }
 .sidebar { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 14px 20px; }
 .brand { height: 178px; margin: 0 -14px 14px; padding: 26px 24px; border-bottom: 1px solid var(--line); font: 500 31px/1 var(--display); letter-spacing: .03em; -webkit-app-region: drag; }
+/* Кнопки вікна на Mac стоять ліворуч, над назвою. */
+[data-platform='mac'] .brand { padding-top: 52px; }
 .nav-item { display: flex; align-items: center; gap: 11px; padding: 8px 10px; background: none; border: 0; text-align: left; color: var(--muted); }
 .nav-item:hover { color: var(--ink); }
 .nav-item[aria-current] { color: var(--ink); font-weight: 500; }

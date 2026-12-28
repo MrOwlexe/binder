@@ -1,6 +1,6 @@
 # Binder
 
-Text templates by short code and browser automations for Windows. The interface is in English, Ukrainian and Russian.
+Text templates by short code and browser automations for Windows and Mac. The interface is in English, Ukrainian and Russian.
 
 - **Templates.** Type a short code in any app and Binder replaces it with the full text.
 - **Automations.** Record what you do in the browser once, then repeat it with one button.
@@ -9,9 +9,20 @@ Text templates by short code and browser automations for Windows. The interface 
 
 ## Install
 
-1. Download `Binder-Setup-….exe` from the [latest release](../../releases/latest) and run it.
+Both installers are in the [latest release](../../releases/latest). To use automations, open **Settings → Browser** in Binder afterwards and press **Connect my browser**.
+
+### Windows
+
+1. Download `Binder-Setup-….exe` and run it.
 2. Windows may show “Windows protected your PC”, because the installer has no paid signature. Press **More info**, then **Run anyway**.
-3. To use automations, open **Settings → Browser** in Binder and press **Connect my browser**.
+
+### Mac
+
+Works on Apple Silicon and Intel.
+
+1. Download `Binder-Mac-….dmg`, open it and drag Binder to Applications.
+2. Open Binder. The first time, macOS says it cannot check the app, because it has no paid Apple signature. Close the message, open **System Settings → Privacy & Security**, scroll down and press **Open Anyway**.
+3. Binder asks for permission to type for you. Press **Open System Settings** in Binder and turn Binder on in **Accessibility**. Codes start working at once.
 
 ## Update
 
@@ -19,7 +30,7 @@ When a new version is out, Binder shows an **Update** button at the bottom left.
 
 ## Your data
 
-Everything you create stays on your computer, in `%APPDATA%\binder-desktop`. The browser extension only talks to Binder on the same computer.
+Everything you create stays on your computer, in `%APPDATA%\binder-desktop` on Windows and `~/Library/Application Support/binder-desktop` on Mac. The browser extension only talks to Binder on the same computer.
 
 ## Development
 
@@ -37,7 +48,7 @@ npm run dev
 | `src/components/`, `src/lib/` | Shared interface parts and logic |
 | `shared/` | Code used by both sides: languages, templates, steps, addresses |
 | `extension/` | Binder Bridge, the browser extension |
-| `tests/` | Unit tests |
-| `scripts/` | Publishing a new version |
+| `tests/` | Unit tests, and `tests/mac/` to check the finished app on a real Mac |
+| `scripts/` | Publishing a new version and signing for Mac |
 
 To publish a new version: `npm run release -- patch "What changed"` (or `minor`, `major`).

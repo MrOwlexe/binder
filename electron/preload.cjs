@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('binder', {
   checkForUpdate: call('update:check'),
   installUpdate: call('update:install'),
   saveSettings: call('settings:save'),
+  allowAccess: call('app:allow-access'),
   openDataFolder: call('app:open-data'),
 
   startPicker: call('browser:pick'),

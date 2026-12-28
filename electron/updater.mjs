@@ -8,9 +8,9 @@ const EVERY = 4 * 60 * 60 * 1000;
  * а завантажує й встановлює її тоді, коли людина натисне кнопку.
  */
 export class Updater extends EventEmitter {
-  constructor({ autoUpdater, enabled, isBusy = () => false }) {
+  constructor({ autoUpdater, enabled, isBusy = () => false, beforeInstall = () => undefined }) {
     super();
-    Object.assign(this, { autoUpdater, enabled, isBusy });
+    Object.assign(this, { autoUpdater, enabled, isBusy, beforeInstall });
     this.state = { phase: 'idle', version: '', percent: 0, error: '' };
     if (!enabled) return;
     autoUpdater.autoDownload = false;
@@ -70,6 +70,8 @@ export class Updater extends EventEmitter {
       // Поки файл завантажувався, могла початися автоматизація: тоді чекаємо на ще одне натискання.
       if (this.isBusy()) return;
     }
-    if (this.state.phase === 'ready') this.autoUpdater.quitAndInstall(true, true);
+    if (this.state.phase !== 'ready') return;
+    this.beforeInstall();
+    this.autoUpdater.quitAndInstall(true, true);
   }
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { msg, plural, t } from '../../shared/i18n.mjs';
+import { keys } from '../../shared/platform.mjs';
 import { nameSteps, retarget, STEP_TYPES, stepName } from '../../shared/steps.mjs';
 import { manualVariables, snippetText } from '../../shared/templates.mjs';
 import { triggerProblem } from '../../shared/triggers.mjs';
@@ -30,7 +31,7 @@ function StepPicker({ onChoose, onClose }) {
     <Modal title={t('Add step')} onClose={onClose} wide>
       <div className="option-list columns">
         {Object.entries(STEP_TYPES).map(([type, { label, hint }]) => (
-          <button type="button" key={type} onClick={() => onChoose(type)}><strong>{t(label)}</strong><span>{t(hint)}</span></button>
+          <button type="button" key={type} onClick={() => onChoose(type)}><strong>{t(label)}</strong><span>{keys(t(hint))}</span></button>
         ))}
       </div>
     </Modal>

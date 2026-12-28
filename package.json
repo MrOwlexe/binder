@@ -57,7 +57,11 @@
       "target": [
         "nsis"
       ],
-      "icon": "electron/assets/icon.png"
+      "icon": "electron/assets/icon.png",
+      "files": [
+        "!node_modules/uiohook-napi/prebuilds/{darwin,linux}-*/**",
+        "!electron/assets/{icon-mac,trayTemplate*}.png"
+      ]
     },
     "nsis": {
       "artifactName": "Binder-Setup-${version}.${ext}",
@@ -66,17 +70,53 @@
     },
     "mac": {
       "target": [
-        "dmg",
-        "zip"
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
       ],
       "category": "public.app-category.productivity",
-      "icon": "electron/assets/icon.png"
+      "icon": "electron/assets/icon-mac.png",
+      "artifactName": "Binder-Mac-${version}.${ext}",
+      "identity": null,
+      "x64ArchFiles": "**/uiohook-napi/prebuilds/**",
+      "files": [
+        "!node_modules/uiohook-napi/prebuilds/{win32,linux}-*/**"
+      ]
     },
     "publish": {
       "provider": "github",
       "owner": "MrOwlexe",
       "repo": "binder"
-    }
+    },
+    "dmg": {
+      "title": "Binder",
+      "contents": [
+        {
+          "x": 150,
+          "y": 190
+        },
+        {
+          "x": 390,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "window": {
+        "width": 540,
+        "height": 380
+      }
+    },
+    "afterPack": "scripts/sign-mac.cjs"
   },
   "repository": {
     "type": "git",

@@ -1,5 +1,6 @@
 import { clipboard } from 'electron';
 import uiohook from 'uiohook-napi';
+import { isMac } from '../shared/platform.mjs';
 
 const { uIOhook, UiohookKey } = uiohook;
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -42,11 +43,13 @@ export class KeyboardWatcher {
   }
 
   start() {
+    if (this.running) return;
+    // Спершу запуск: без дозволу системи він кидає помилку, і слухачі не мають подвоюватися.
+    uIOhook.start();
+    this.running = true;
     uIOhook.on('keydown', (event) => this.handleKey(event));
     // Клік переносить курсор, тому набраний раніше текст уже не рахується.
     uIOhook.on('mousedown', () => this.matcher.reset());
-    uIOhook.start();
-    this.running = true;
   }
 
   handleKey(event) {
@@ -106,13 +109,13 @@ function restoreClipboard(saved) {
 
 let pasteQueue = Promise.resolve();
 
-/** Вставляє вміст у активну програму через Ctrl+V і повертає людині її буфер обміну. */
+/** Вставляє вміст у активну програму через Ctrl+V (⌘V на Mac) і повертає людині її буфер обміну. */
 export function pasteContent(content, { restore = true } = {}) {
   const task = async () => {
     const saved = restore ? snapshotClipboard() : null;
     writeClipboard(content);
     await sleep(60);
-    uIOhook.keyTap(UiohookKey.V, [process.platform === 'darwin' ? UiohookKey.Meta : UiohookKey.Ctrl]);
+    uIOhook.keyTap(UiohookKey.V, [isMac ? UiohookKey.Meta : UiohookKey.Ctrl]);
     // Програми читають буфер із затримкою; якщо повернути його зарано, вставиться старий текст.
     await sleep(700);
     // Якщо людина встигла скопіювати щось нове, її буфер не чіпаємо.

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { LANGUAGES, t } from '../../shared/i18n.mjs';
+import { hotkeyLabel, keys } from '../../shared/platform.mjs';
 import { api } from '../lib/api.js';
 import { Hero } from '../components/Hero.jsx';
 import { serializeTemplates } from '../lib/templatesTransfer.mjs';
 import { UpdateCheck } from '../components/Update.jsx';
-import { hotkeyLabel, Switch, useToast } from '../components/ui.jsx';
+import { Switch, useToast } from '../components/ui.jsx';
 
 function Row({ title, hint, children, error }) {
   return (
@@ -68,7 +69,7 @@ function ConnectGuide({ browser, running, onRestart, onClose }) {
       <ol>
         <li>
           {running ? t('Binder opened a new tab in your {browser}.', { browser: browser.name }) : t('Binder started {browser}.', { browser: browser.name })}{' '}
-          {t('Press {keys} there. The address is already copied.', { keys: browser.id === 'chrome' ? 'Ctrl+V, Enter' : 'Ctrl+L, Ctrl+V, Enter' })}
+          {t('Press {keys} there. The address is already copied.', { keys: keys(browser.id === 'chrome' ? 'Ctrl+V, Enter' : 'Ctrl+L, Ctrl+V, Enter') })}
         </li>
         <li>{t('Turn on “Developer mode” and leave it on. Without it the browser switches the extension off.')}</li>
         <li>{browser.stale || browser.outdated
