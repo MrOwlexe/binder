@@ -21,7 +21,7 @@ const ok = (name, passed, note = '') => {
   console.log(passed ? 'ok  ' : 'FAIL', name, note);
 };
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-const run = (file, ...args) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }).trim();
+const run = (file, ...args) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180000 }).trim();
 const attempt = (action) => {
   try {
     return action();
@@ -29,7 +29,7 @@ const attempt = (action) => {
     return `error: ${String(error.stderr || error.message).trim().slice(0, 300)}`;
   }
 };
-const script = (...lines) => run('osascript', ...lines.flatMap((line) => ['-e', line]));
+const hands = (...args) => run(path.join(work, 'hands'), ...args.map(String));
 const until = async (check, limit = 15000) => {
   const end = Date.now() + limit;
   for (;;) {
@@ -73,41 +73,48 @@ async function checkProgram() {
     ok('keyboard is watched', !first.needsAccess && !first.keyboardError);
     ok('shortcuts are free', !first.hotkeyError && !first.menuHotkeyError);
 
-    // Код у справжній чужій програмі.
-    script('tell application "TextEdit" to activate', 'tell application "TextEdit" to make new document');
-    await sleep(3000);
+    // Код у справжній чужій програмі. Текст читаємо з файлу, який зберігає вона сама.
+    const file = path.join(work, 'note.txt');
+    fs.writeFileSync(file, '');
+    run('open', '-a', 'TextEdit', file);
+    await until(() => hands('front') === 'TextEdit');
+    await sleep(2500);
+    const saved = async (wanted) => until(async () => {
+      hands('key', 1, 'command');
+      await sleep(700);
+      return fs.readFileSync(file, 'utf8').trim() === wanted;
+    }, 9000);
+    const screen = (name) => attempt(() => run('screencapture', '-x', path.join(shots, `${name}.png`)));
     await app.evaluate(({ clipboard }) => clipboard.writeText('my own text'));
-    script('tell application "System Events" to keystroke "qzx1"');
-    const typed = await until(() => {
-      const text = attempt(() => script('tell application "TextEdit" to get text of document 1'));
-      return text.includes('Hello') && text;
-    }, 8000);
-    ok('a code turns into the template in TextEdit', typed === 'Hello from Binder', JSON.stringify(typed || attempt(() => script('tell application "TextEdit" to get text of document 1'))));
+    hands('type', 'qzx1');
+    await sleep(1500);
+    ok('a code turns into the template in TextEdit', await saved('Hello from Binder'), JSON.stringify(fs.readFileSync(file, 'utf8')));
     ok('the clipboard comes back', Boolean(await until(() => app.evaluate(({ clipboard }) => clipboard.readText() === 'my own text'), 4000)));
+    screen('code');
 
     // Меню автоматизацій: комбінація, справжній клік, активна програма не змінюється.
-    const shortcut = () => script('tell application "System Events" to keystroke "q" using {control down, shift down}');
+    const shortcut = () => hands('key', 12, 'control', 'shift');
     shortcut();
     ok('the shortcut opens the menu', Boolean(await until(async () => (await windowOf(app, 'menu')).visible, 5000)));
-    const front = () => attempt(() => script('tell application "System Events" to get name of first application process whose frontmost is true'));
-    ok('the other app stays active', front() === 'TextEdit', front());
+    ok('the other app stays active', hands('front') === 'TextEdit', hands('front'));
     const { bounds } = await windowOf(app, 'menu');
-    await (await view(app, 'menu')).screenshot({ path: path.join(shots, 'menu.png') });
-    attempt(() => run('screencapture', '-x', path.join(shots, 'menu-screen.png')));
-    const click = attempt(() => run('swift', path.join(__dirname, 'click.swift'), String(bounds.x + bounds.width / 2), String(bounds.y + 90)));
-    ok('a real click runs the automation', Boolean(await until(async () => (await state()).run?.automationId === 'one', 6000)), click);
+    await sleep(400);
+    screen('menu-screen');
+    hands('click', bounds.x + bounds.width / 2, bounds.y + 90);
+    ok('a real click runs the automation', Boolean(await until(async () => (await state()).run?.automationId === 'one', 6000)));
+    ok('the click does not switch apps', hands('front') === 'TextEdit', hands('front'));
     shortcut();
     ok('the same shortcut closes the menu', Boolean(await until(async () => !(await windowOf(app, 'menu')).visible, 5000)));
 
     // Швидкий пошук отримує фокус, а потім повертає його.
-    script('tell application "System Events" to key code 49 using {control down, shift down}');
+    hands('key', 49, 'control', 'shift');
     ok('quick search opens with focus', Boolean(await until(async () => (await windowOf(app, 'palette')).focused, 5000)));
-    script('tell application "System Events" to keystroke "check"', 'delay 0.5', 'tell application "System Events" to key code 36');
-    const twice = await until(() => {
-      const text = attempt(() => script('tell application "TextEdit" to get text of document 1'));
-      return text.split('Hello from Binder').length === 3 && text;
-    }, 8000);
-    ok('quick search inserts into the previous app', Boolean(twice), attempt(() => script('tell application "TextEdit" to get text of document 1')));
+    hands('type', 'check');
+    await sleep(500);
+    screen('search');
+    hands('key', 36);
+    await sleep(1500);
+    ok('quick search inserts into the previous app', await saved('Hello from BinderHello from Binder'), JSON.stringify(fs.readFileSync(file, 'utf8')));
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('view=main')).focus());
     await main.click('.nav-item >> nth=4');
     await sleep(800);
@@ -131,13 +138,14 @@ async function checkBrowser() {
   await sleep(2000);
   spawn(chrome, ['--no-first-run', '--no-default-browser-check', 'about:blank'], { detached: true, stdio: 'ignore' }).unref();
   await sleep(6000);
-  const count = () => attempt(() => script('tell application "Google Chrome" to get {count of windows, count of tabs of window 1}'));
+  const count = () => hands('windows', 'Google Chrome');
   const before = count();
   openTab(chrome);
   await sleep(4000);
-  const after = count();
-  const [windows, tabs] = before.split(',').map(Number);
-  ok('opens a new tab in the same window', after === `${windows}, ${tabs + 1}`, `${before} -> ${after}`);
+  // Саму вкладку видно на знімку: рахувати вкладки чужого браузера система не дозволяє.
+  attempt(() => run('screencapture', '-x', path.join(shots, 'chrome.png')));
+  ok('opens no second window', before !== '0' && count() === before, `${before} -> ${count()}`);
+  ok('brings the browser to the front', hands('front') === 'Google Chrome', hands('front'));
   attempt(() => run('pkill', '-x', 'Google Chrome'));
 }
 
@@ -197,6 +205,7 @@ async function checkUpdate() {
 }
 
 (async () => {
+  run('swiftc', '-O', '-o', path.join(work, 'hands'), path.join(__dirname, 'hands.swift'));
   ok('works on Intel and Apple Silicon', run('lipo', '-archs', path.join(built, 'Contents/MacOS/Binder')).split(' ').sort().join() === 'arm64,x86_64');
   const requirement = attempt(() => run('codesign', '-d', '-r-', built));
   ok('the signature does not depend on the version', /certificate leaf/.test(requirement), requirement);
