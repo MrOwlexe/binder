@@ -45,6 +45,7 @@ try {
   node('vite/bin/vite.js', 'build');
   fs.rmSync(path.join(root, 'release'), { recursive: true, force: true });
   node('electron-builder/cli.js', '--win', '--publish', 'never');
+  run(process.execPath, ['scripts/check-contents.mjs', 'release/win-unpacked/resources']);
 } catch (error) {
   files.forEach((file, index) => fs.writeFileSync(file, before[index]));
   fail(`The build failed, nothing was published. ${error.message}`);

@@ -1,6 +1,6 @@
 {
   "name": "binder-desktop",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "private": true,
   "description": "Text templates by short code and browser automations.",
   "author": "Binder",
@@ -39,7 +39,8 @@
       "dist/**/*",
       "electron/**/*",
       "shared/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/uiohook-napi/prebuilds/linux-*/**"
     ],
     "extraResources": [
       {
@@ -57,11 +58,7 @@
       "target": [
         "nsis"
       ],
-      "icon": "electron/assets/icon.png",
-      "files": [
-        "!node_modules/uiohook-napi/prebuilds/{darwin,linux}-*/**",
-        "!electron/assets/{icon-mac,trayTemplate*}.png"
-      ]
+      "icon": "electron/assets/icon.png"
     },
     "nsis": {
       "artifactName": "Binder-Setup-${version}.${ext}",
@@ -87,10 +84,7 @@
       "icon": "electron/assets/icon-mac.png",
       "artifactName": "Binder-Mac-${version}.${ext}",
       "identity": null,
-      "x64ArchFiles": "**/uiohook-napi/prebuilds/**",
-      "files": [
-        "!node_modules/uiohook-napi/prebuilds/{win32,linux}-*/**"
-      ]
+      "x64ArchFiles": "**/uiohook-napi/prebuilds/**"
     },
     "publish": {
       "provider": "github",

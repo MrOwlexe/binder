@@ -45,6 +45,7 @@ jobs:
           echo "MAC_SIGN_IDENTITY=$(security find-identity -p codesigning "$keychain" | awk '/Binder Self-Signed/ {print $2; exit}')" >> "$GITHUB_ENV"
       - run: npm run build
       - run: npx electron-builder --mac --publish never -c.npmRebuild=false
+      - run: node scripts/check-contents.mjs release/mac-universal/Binder.app/Contents/Resources
       - name: Check the app on this Mac
         run: |
           npm install --no-save --no-package-lock playwright@1
