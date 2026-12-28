@@ -62,20 +62,46 @@ const tag = `v${next}`;
 // Чернетку бачить лише власник: програми не дізнаються про версію, доки немає всіх файлів.
 run('gh', ['release', 'create', tag, ...assets, '--draft', '--target', commit, '--title', `Binder ${next}`, '--notes', notes]);
 
-console.log('Building for Mac on GitHub, this takes about ten minutes…');
-const runs = () => JSON.parse(run('gh', ['run', 'list', '--workflow', 'mac.yml', '--commit', commit, '--json', 'databaseId,displayTitle'], { quiet: true }));
-const known = new Set(runs().map((item) => item.databaseId));
-run('gh', ['workflow', 'run', 'mac.yml', '--ref', 'main', '-f', `release=${tag}`]);
-let build = null;
-for (let attempt = 0; !build && attempt < 30; attempt += 1) {
-  await new Promise((resolve) => setTimeout(resolve, 2000));
-  build = runs().find((item) => !known.has(item.databaseId) && item.displayTitle.endsWith(tag));
+// Вільного Mac у GitHub інколи доводиться чекати, тому просимо кілька видів одразу й лишаємо той, що почав першим.
+const RUNNERS = ['macos-15', 'macos-15-intel', 'macos-26'];
+const pause = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+const runs = () => JSON.parse(run('gh', ['run', 'list', '--workflow', 'mac.yml', '--limit', '30', '--json', 'databaseId,displayTitle,status,conclusion'], { quiet: true }))
+  .filter((item) => item.displayTitle.endsWith(` ${tag}`));
+const quietly = (args) => {
+  try {
+    return run('gh', args, { quiet: true });
+  } catch {
+    return '';
+  }
+};
+
+async function buildForMac() {
+  for (let round = 1; round <= 4; round += 1) {
+    const known = new Set(runs().map((item) => item.databaseId));
+    for (const runner of RUNNERS) run('gh', ['workflow', 'run', 'mac.yml', '--ref', 'main', '-f', `release=${tag}`, '-f', `runner=${runner}`], { quiet: true });
+    let winner = null;
+    // GitHub сам скасовує запит, якщо за 15 хвилин не знайшов Mac.
+    for (let attempt = 0; !winner && attempt < 70; attempt += 1) {
+      await pause(15);
+      const own = runs().filter((item) => !known.has(item.databaseId));
+      winner = own.find((item) => item.status === 'in_progress' || (item.status === 'completed' && item.conclusion !== 'cancelled'));
+      if (own.length === RUNNERS.length && own.every((item) => item.conclusion === 'cancelled')) break;
+    }
+    for (const item of runs()) if (!known.has(item.databaseId) && item.databaseId !== winner?.databaseId && item.status !== 'completed') quietly(['run', 'cancel', String(item.databaseId)]);
+    if (winner) {
+      console.log(`Building: ${winner.displayTitle}`);
+      quietly(['run', 'watch', String(winner.databaseId), '--interval', '15']);
+      return JSON.parse(run('gh', ['run', 'view', String(winner.databaseId), '--json', 'databaseId,conclusion'], { quiet: true }));
+    }
+    console.log(`No free Mac on GitHub, trying again (${round})…`);
+  }
+  return null;
 }
-if (!build) fail(`The Mac build did not start. The draft ${tag} is waiting on GitHub.`);
-try {
-  run('gh', ['run', 'watch', String(build.databaseId), '--exit-status', '--interval', '15'], { quiet: true });
-} catch {
-  fail(`The Mac build failed, so ${tag} stays a hidden draft. See: gh run view ${build.databaseId} --log-failed`);
+
+console.log('Building for Mac on GitHub, this takes ten minutes or longer…');
+const build = await buildForMac();
+if (build?.conclusion !== 'success') {
+  fail(`The Mac version is not ready, so ${tag} stays a hidden draft. ${build ? `See: gh run view ${build.databaseId} --log-failed` : 'GitHub had no free Mac.'}`);
 }
 const names = JSON.parse(run('gh', ['release', 'view', tag, '--json', 'assets'], { quiet: true })).assets.map((asset) => asset.name);
 const missing = [setup, 'latest.yml', `Binder-Mac-${next}.dmg`, `Binder-Mac-${next}.zip`, 'latest-mac.yml'].filter((name) => !names.includes(name));

@@ -8,6 +8,10 @@ export function Menu() {
   const [run, setRun] = useState(null);
   const [error, setError] = useState('');
   const timer = useRef(null);
+  // Вікно не бере фокус, і в такому вікні система не завжди перетворює натискання на «click».
+  // Тому кнопка спрацьовує, коли мишку відпустили там, де натиснули, а «click» лишається запасним.
+  const pressed = useRef(null);
+  const launched = useRef(0);
 
   useEffect(() => {
     api.listAutomations().then(setAutomations);
@@ -23,6 +27,8 @@ export function Menu() {
 
   const busy = Boolean(run) && !['completed', 'canceled'].includes(run.phase);
   const launch = async (id) => {
+    if (Date.now() - launched.current < 600) return;
+    launched.current = Date.now();
     clearTimeout(timer.current);
     setError('');
     try {
@@ -42,7 +48,11 @@ export function Menu() {
           const own = run?.automationId === automation.id;
           const active = own && busy;
           return (
-            <button type="button" key={automation.id} className={active ? 'active' : own && run.phase === 'completed' ? 'finished' : ''} disabled={busy || !automation.steps.length} title={automation.name} onClick={() => launch(automation.id)}>
+            <button type="button" key={automation.id} className={active ? 'active' : own && run.phase === 'completed' ? 'finished' : ''} disabled={busy || !automation.steps.length} title={automation.name}
+              onPointerDown={(event) => { pressed.current = event.button === 0 ? automation.id : null; }}
+              onPointerUp={() => { if (pressed.current === automation.id) launch(automation.id); pressed.current = null; }}
+              onClick={() => launch(automation.id)}
+            >
               {active && <i style={{ width: `${(run.index / run.steps.length) * 100}%` }} />}
               <span>{automation.name || t('Untitled')}</span>
               {active && <small>{run.phase === 'running' ? `${run.index + 1} / ${run.steps.length}` : t('Waiting for you')}</small>}

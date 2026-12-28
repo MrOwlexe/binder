@@ -109,12 +109,8 @@ async function checkProgram() {
     press();
     const clicked = await until(async () => (await state()).run?.automationId === 'one', 6000);
     ok('a real click runs the automation', Boolean(clicked), JSON.stringify(await menu.evaluate(() => [...new Set(window.seen)])));
-    if (!clicked) {
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((item) => item.webContents.getURL().includes('view=menu')).setFocusable(true));
-      press();
-      console.log('     with a focusable window:', Boolean(await until(async () => (await state()).run?.automationId === 'one', 6000)), '| in front:', hands('front'), '|', JSON.stringify(await menu.evaluate(() => [...new Set(window.seen)])));
-    }
-    ok('the click does not switch apps', hands('front') === 'TextEdit', hands('front'));
+    const after = hands('front');
+    ok('the click does not switch apps', after === 'TextEdit', after);
     shortcut();
     ok('the same shortcut closes the menu', Boolean(await until(async () => !(await windowOf(app, 'menu')).visible, 5000)));
 
@@ -149,6 +145,39 @@ async function checkEmpty() {
     ok('a new user starts with an empty Binder', counts.join() === '0,0,0,0', counts.join());
     await main.screenshot({ path: path.join(shots, 'empty.png') });
   } finally {
+    await app.close();
+  }
+}
+
+/** Довідка, а не перевірка: як різні вікна поводяться від справжнього кліку. */
+async function compareWindows() {
+  const app = await start(built, path.join(work, 'new-user'), 17404);
+  try {
+    await view(app, 'main');
+    await sleep(2500);
+    const file = path.join(work, 'other.txt');
+    fs.writeFileSync(file, '');
+    for (const options of [{ focusable: false }, { focusable: false, acceptFirstMouse: true }, { focusable: true, acceptFirstMouse: true }, { focusable: false, acceptFirstMouse: true, type: undefined }]) {
+      run('open', '-a', 'TextEdit', file);
+      await until(() => hands('front') === 'TextEdit');
+      await sleep(800);
+      await app.evaluate(async ({ BrowserWindow }, given) => {
+        const window = new BrowserWindow({ type: 'panel', show: false, frame: false, alwaysOnTop: true, x: 500, y: 60, width: 260, height: 200, ...given });
+        globalThis.trial = window;
+        await window.loadURL('data:text/html,<body style="background:teal"><script>seen=[];for(const t of ["mousedown","mouseup","click"])addEventListener(t,e=>seen.push(t+e.detail),true)</script>');
+        window.setAlwaysOnTop(true, 'pop-up-menu');
+        window.showInactive();
+      }, options);
+      await sleep(700);
+      const before = hands('front');
+      hands('click', 630, 160);
+      await sleep(700);
+      const seen = await app.evaluate(() => globalThis.trial.webContents.executeJavaScript('seen.join()'));
+      console.log('     trial', JSON.stringify(options), '|', seen, '| in front:', before, '->', hands('front'));
+      await app.evaluate(() => globalThis.trial.destroy());
+    }
+  } finally {
+    attempt(() => run('pkill', '-x', 'TextEdit'));
     await app.close();
   }
 }
@@ -237,7 +266,7 @@ async function checkUpdate() {
   ok('works on Intel and Apple Silicon', run('lipo', '-archs', path.join(built, 'Contents/MacOS/Binder')).split(' ').sort().join() === 'arm64,x86_64');
   const requirement = attempt(() => run('codesign', '-d', '-r-', built));
   ok('the signature does not depend on the version', /certificate leaf/.test(requirement), requirement);
-  for (const [name, check] of [['new user', checkEmpty], ['program', checkProgram], ['browser', checkBrowser], ['update', checkUpdate]]) {
+  for (const [name, check] of [['new user', checkEmpty], ['program', checkProgram], ['windows', compareWindows], ['browser', checkBrowser], ['update', checkUpdate]]) {
     console.log(`--- ${name}`);
     try {
       await check();
