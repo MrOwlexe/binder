@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { getLanguage, onLanguage, setLanguage } from '../shared/i18n.mjs';
 import { isMac } from '../shared/platform.mjs';
 import { api } from './lib/api.js';
+import { ensureClicks } from './lib/press.js';
 import { App } from './App.jsx';
 import { Menu } from './windows/Menu.jsx';
 import { Palette } from './windows/Palette.jsx';
@@ -15,6 +16,7 @@ import './styles.css';
 const view = new URLSearchParams(location.search).get('view') || 'main';
 const View = { palette: Palette, run: RunWindow, menu: Menu }[view] || App;
 document.documentElement.dataset.view = view;
+if (View !== App) ensureClicks();
 if (isMac) document.documentElement.dataset.platform = 'mac';
 // Головне вікно чекає на анімацію запуску: її починає краєвид, коли вікно стає активним.
 if (View === App) document.documentElement.dataset.intro = 'wait';

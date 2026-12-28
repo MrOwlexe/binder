@@ -193,7 +193,8 @@ function createHelperWindows() {
   paletteWindow.on('blur', () => {
     if (paletteState?.mode === 'search') hidePalette();
   });
-  runWindow = createWindow('run', { ...shared, width: 360, height: 220, title: 'Binder' });
+  // На Mac видиме вікно з фокусом перехопило б вставлення шаблону в чужу програму.
+  runWindow = createWindow('run', { ...shared, focusable: !isMac, width: 360, height: 220, title: 'Binder' });
   // Меню не забирає фокус: браузер лишається активним, коли людина натискає кнопку.
   menuWindow = createWindow('menu', { ...shared, focusable: false, width: MENU_WIDTH, height: MENU_WIDTH, title: 'Binder' });
   menuWindow.on('moved', () => {
