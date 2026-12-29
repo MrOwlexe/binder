@@ -178,7 +178,7 @@ export class AutomationRunner extends EventEmitter {
 
     if (step.type === 'copyToClipboard') {
       const content = step.clipboardSource === 'template' ? this.template(step, values) : { text: fill(step.value), html: '' };
-      this.writeClipboard(content);
+      await this.writeClipboard(content);
       return { output: content.text, typed: content.text };
     }
 

@@ -1,5 +1,6 @@
 // Спільна логіка шаблонів: використовується і головним процесом, і інтерфейсом.
 
+import { trimHtml, trimText } from './edges.mjs';
 import { t } from './i18n.mjs';
 
 const VARIABLE = /{{\s*([^{}]+?)\s*}}/g;
@@ -78,8 +79,8 @@ export function renderSnippet(snippet, values = {}, auto = {}) {
     if (hasValue(value)) merged[name] = value;
   }
   return {
-    text: interpolate(source, merged),
-    html: snippet.content?.html ? interpolate(snippet.content.html, merged, textToHtml) : '',
+    text: trimText(interpolate(source, merged)),
+    html: snippet.content?.html ? trimHtml(interpolate(snippet.content.html, merged, textToHtml)) : '',
     missing: names.filter((name) => !Object.hasOwn(merged, name))
   };
 }

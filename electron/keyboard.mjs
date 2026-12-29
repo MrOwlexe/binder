@@ -1,6 +1,8 @@
 import { clipboard } from 'electron';
 import uiohook from 'uiohook-napi';
+import { hasFormatting } from '../shared/edges.mjs';
 import { isMac } from '../shared/platform.mjs';
+import { writeWindowsClipboard } from './richclipboard.mjs';
 
 const { uIOhook, UiohookKey } = uiohook;
 const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -85,9 +87,14 @@ export function eraseCharacters(count) {
   for (let index = 0; index < count; index += 1) uIOhook.keyTap(UiohookKey.Backspace);
 }
 
-export function writeClipboard({ text = '', html = '' }) {
-  if (html) clipboard.write({ text, html });
-  else clipboard.writeText(text);
+/** HTML потрібен лише там, де є справжнє форматування: простий текст вставляється точніше. */
+export async function writeClipboard({ text = '', html = '' }) {
+  if (!hasFormatting(html)) {
+    clipboard.writeText(text);
+    return;
+  }
+  if (process.platform === 'win32' && await writeWindowsClipboard({ text, html })) return;
+  clipboard.write({ text, html });
 }
 
 function snapshotClipboard() {
@@ -113,7 +120,7 @@ let pasteQueue = Promise.resolve();
 export function pasteContent(content, { restore = true } = {}) {
   const task = async () => {
     const saved = restore ? snapshotClipboard() : null;
-    writeClipboard(content);
+    await writeClipboard(content);
     await sleep(60);
     uIOhook.keyTap(UiohookKey.V, [isMac ? UiohookKey.Meta : UiohookKey.Ctrl]);
     // Програми читають буфер із затримкою; якщо повернути його зарано, вставиться старий текст.

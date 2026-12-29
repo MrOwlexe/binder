@@ -8,6 +8,7 @@ import { setLanguage, t } from '../shared/i18n.mjs';
 import { countAutomation, countTemplate } from '../shared/stats.mjs';
 import { hotkeyLabel, isMac } from '../shared/platform.mjs';
 import { nameSteps } from '../shared/steps.mjs';
+import { tidySnippet } from '../shared/edges.mjs';
 import { manualVariables, renderSnippet, snippetText, snippetTitle } from '../shared/templates.mjs';
 import { TriggerMatcher } from '../shared/triggers.mjs';
 import { BrowserBridge, BROWSER_NAMES } from './bridge.mjs';
@@ -654,12 +655,12 @@ const handlers = {
   'state:get': appState,
   'snippets:list': () => files.snippets.value,
   'snippets:save': async (snippets) => {
-    await files.snippets.save(requireList(snippets));
+    await files.snippets.save(requireList(snippets).map(tidySnippet));
     refreshTriggers();
   },
-  'snippets:copy': (id) => {
+  'snippets:copy': async (id) => {
     const { text, html } = renderSnippet(findSnippet(id), {}, { clipboard: clipboard.readText() });
-    writeClipboard({ text, html });
+    await writeClipboard({ text, html });
   },
   'snippets:export': (content) => saveFile(t('Save a template backup'), `binder-templates-${new Date().toISOString().slice(0, 10)}.json`, String(content)),
   'automations:list': () => files.automations.value,
@@ -777,6 +778,9 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     await dailyBackup(dataDirectory, Object.values(files).map((file) => file.filePath)).catch(console.error);
     await Promise.all(Object.values(files).map((file) => file.load()));
+    // Шаблони, збережені до 1.9.1, могли мати порожні рядки по краях.
+    const tidy = files.snippets.value.map(tidySnippet);
+    if (tidy.some((snippet, index) => snippet !== files.snippets.value[index])) await files.snippets.save(tidy).catch(console.error);
     workTabs.restore(files.seenTabs.value);
     refreshTriggers();
     setLanguage(settings().language);
