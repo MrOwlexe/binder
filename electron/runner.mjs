@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import vm from 'node:vm';
 import { t } from '../shared/i18n.mjs';
+import { secondsByHand } from '../shared/stats.mjs';
 import { interpolate, renderSnippet } from '../shared/templates.mjs';
 
 export const ACTIVE_PHASES = ['running', 'paused', 'manual', 'confirm', 'failed'];
@@ -79,6 +80,7 @@ export class AutomationRunner extends EventEmitter {
     if (!ACTIVE_PHASES.includes(phase)) this.run.finishedAt = new Date().toISOString();
     this.emit('update', this.snapshot());
     if (phase !== 'running') this.emit('record', this.record());
+    if (phase === 'completed') this.emit('completed', { id: this.run.automation.id, ...this.run.effort });
   }
 
   start(automation, inputs = {}) {
@@ -90,6 +92,8 @@ export class AutomationRunner extends EventEmitter {
       inputs: { ...inputs },
       values: { ...inputs },
       statuses: automation.steps.map(() => 'pending'),
+      // Для статистики: скільки зроблено за людину і скільки часу на це пішло.
+      effort: { chars: 0, manual: 0, worked: 0 },
       session: { current: null, sites: {}, tags: {} },
       approved: new Set(),
       index: 0,
@@ -122,7 +126,11 @@ export class AutomationRunner extends EventEmitter {
       statuses[run.index] = 'running';
       this.emit('update', this.snapshot());
       try {
+        const started = Date.now();
         const result = await this.executeWithRetries(step, run);
+        run.effort.worked += (Date.now() - started) / 1000;
+        run.effort.manual += secondsByHand(step.type) * Math.max(1, Number(step.repeat) || 1);
+        run.effort.chars += String(result?.typed || '').length;
         if (run.phase === 'canceled') return;
         if (result?.variables) Object.assign(run.values, result.variables);
         if (step.outputVariable) run.values[step.outputVariable] = result?.output ?? '';
@@ -171,7 +179,7 @@ export class AutomationRunner extends EventEmitter {
     if (step.type === 'copyToClipboard') {
       const content = step.clipboardSource === 'template' ? this.template(step, values) : { text: fill(step.value), html: '' };
       this.writeClipboard(content);
-      return { output: content.text };
+      return { output: content.text, typed: content.text };
     }
 
     const prepared = {
@@ -193,7 +201,8 @@ export class AutomationRunner extends EventEmitter {
     if (needsElement && !prepared.selector && !prepared.targetText) {
       throw new Error(t('No page element is set. Open the step and press “Show on the page”.'));
     }
-    return this.bridge.runStep(browser, prepared, session);
+    const result = await this.bridge.runStep(browser, prepared, session);
+    return prepared.type === 'fill' ? { ...result, typed: prepared.value } : result;
   }
 
   template(step, values) {

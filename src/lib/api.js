@@ -21,6 +21,7 @@ function previewApi() {
       launchAtLogin: false,
       closeToTray: true,
       openWorkTabs: false,
+      typingSpeed: 40,
       ...read('settings', {})
     },
     version: 'preview',
@@ -31,6 +32,7 @@ function previewApi() {
     installedBrowsers: ['chrome'],
     bridge: { listening: true, error: null, browsers: [{ id: 'chrome', name: 'Google Chrome', connected: false, outdated: false }] },
     workTabs: {},
+    stats: read('stats', {}),
     update: { phase: 'idle', version: '', percent: 0, error: '' },
     run: null
   });

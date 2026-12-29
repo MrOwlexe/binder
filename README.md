@@ -6,6 +6,7 @@ Text templates by short code and browser automations for Windows and Mac. The in
 - **Automations.** Record what you do in the browser once, then repeat it with one button.
 - **Tabs.** Tag and number the tabs you always need. Binder opens them in order, refreshes the ones you choose and recognizes pages whose ID is different every time.
 - **Automation menu.** `Ctrl+Shift+Q` shows a small window with a button for each automation. The same shortcut closes it.
+- **Statistics.** See how many templates and automations you used and roughly how much time they saved, compared with an average typist. Only numbers are kept, never the texts.
 
 ## Install
 

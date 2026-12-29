@@ -13,5 +13,7 @@ export const DEFAULT_SETTINGS = {
   launchAtLogin: false,
   closeToTray: true,
   openWorkTabs: false,
+  // Слів за хвилину: з такою швидкістю порівнюємо в статистиці.
+  typingSpeed: 40,
   trayHintShown: false
 };

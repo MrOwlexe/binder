@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, Notification, screen, shell, systemPreferences, Tray } from 'electron';
 import electronUpdater from 'electron-updater';
 import { setLanguage, t } from '../shared/i18n.mjs';
+import { countAutomation, countTemplate } from '../shared/stats.mjs';
 import { hotkeyLabel, isMac } from '../shared/platform.mjs';
 import { nameSteps } from '../shared/steps.mjs';
 import { manualVariables, renderSnippet, snippetText, snippetTitle } from '../shared/templates.mjs';
@@ -35,6 +36,7 @@ const files = {
   workTabs: new JsonFile(inData('work-tabs.json'), []),
   seenTabs: new JsonFile(inData('work-tabs-seen.json'), {}),
   history: new JsonFile(inData('automation-history.json'), []),
+  stats: new JsonFile(inData('stats.json'), {}),
   settings: new JsonFile(inData('settings.json'), {})
 };
 const settings = () => ({ ...DEFAULT_SETTINGS, ...files.settings.value });
@@ -80,6 +82,9 @@ function reportError(error) {
   console.error(error);
   if (Notification.isSupported()) new Notification({ title: 'Binder', body: error?.message || String(error), silent: true }).show();
 }
+
+// Відкрити пошук і знайти шаблон — приблизно як набрати десять символів.
+const SEARCH_EFFORT = 10;
 
 // ---------- Вікна ----------
 
@@ -235,6 +240,7 @@ function appState() {
     installedBrowsers: installedBrowsers.map((browser) => browser.id),
     workTabs: workTabs.status(),
     update: updater.state,
+    stats: files.stats.value || {},
     run: runner.snapshot()
   };
 }
@@ -315,9 +321,17 @@ function refreshTriggers() {
 const findSnippet = (id) => files.snippets.value.find((snippet) => snippet.id === id);
 const findAutomation = (id) => files.automations.value.find((automation) => automation.id === id);
 
-async function insertSnippet(snippet, values = {}) {
+/** Лічильник не має заважати роботі: якщо запис не вдався, шаблон усе одно вставлено. */
+function saveStats(stats) {
+  files.stats.save(stats).catch(console.error);
+  publishState();
+}
+
+/** typed — скільки символів людина набрала сама: код, пошук або значення полів. */
+async function insertSnippet(snippet, values = {}, typed = SEARCH_EFFORT) {
   const content = renderSnippet(snippet, values, { clipboard: clipboard.readText() });
   await whileExpanding(() => pasteContent(content, { restore: settings().restoreClipboard }));
+  saveStats(countTemplate(files.stats.value, snippet.id, { length: content.text.length, typed }));
 }
 
 async function whileExpanding(task) {
@@ -345,8 +359,8 @@ async function handleTrigger({ item, erase }) {
     return;
   }
   const snippet = findSnippet(item.id);
-  if (needsAnswers(snippet)) askForSnippet(snippet);
-  else await insertSnippet(snippet);
+  if (needsAnswers(snippet)) askForSnippet(snippet, item.trigger.length);
+  else await insertSnippet(snippet, {}, item.trigger.length);
 }
 
 // ---------- Швидкий пошук і заповнення полів ----------
@@ -385,11 +399,12 @@ function showSearch() {
   });
 }
 
-function askForSnippet(snippet) {
+function askForSnippet(snippet, typed = SEARCH_EFFORT) {
   showPalette({
     mode: 'fill',
     kind: 'snippet',
     id: snippet.id,
+    typed,
     title: snippetTitle(snippet),
     preview: snippetText(snippet),
     fields: manualVariables(snippetText(snippet)).map((name) => ({ name, label: name, type: 'text' })),
@@ -482,12 +497,15 @@ async function choosePaletteItem(kind, id) {
   await insertSnippet(snippet);
 }
 
+/** Символи, які людина вписала у поля сама; те, що вже там стояло, не рахується. */
+const typedValues = (before, after) => Object.entries(after || {}).reduce((sum, [name, value]) => (value === before?.[name] ? sum : sum + String(value ?? '').length), 0);
+
 async function submitPalette(values) {
   const state = paletteState;
   if (state?.mode !== 'fill') return;
   await returnFocus();
-  if (state.kind === 'automation') startRun(findAutomation(state.id), { ...state.values, ...values });
-  else await insertSnippet(findSnippet(state.id), values);
+  if (state.kind === 'automation') startRun(findAutomation(state.id), { ...state.values, ...values }, typedValues(state.values, values));
+  else await insertSnippet(findSnippet(state.id), values, state.typed + typedValues(state.values, values));
 }
 
 // ---------- Виконання автоматизацій ----------
@@ -498,7 +516,10 @@ function placeRunWindow() {
   runWindow.setPosition(workArea.x + workArea.width - width - 16, workArea.y + workArea.height - height - 16);
 }
 
-function startRun(automation, values) {
+let typedForRun = 0;
+
+function startRun(automation, values, typed = 0) {
+  typedForRun = typed;
   clearTimeout(runWindow.hideTimer);
   placeRunWindow();
   runWindow.showInactive();
@@ -519,6 +540,10 @@ runner.on('record', (record) => {
   const others = files.history.value.filter((item) => item.id !== record.id);
   files.history.save([record, ...others].slice(0, HISTORY_LIMIT)).catch(reportError);
   broadcast('history', files.history.value);
+});
+
+runner.on('completed', ({ id, chars, manual, worked }) => {
+  saveStats(countAutomation(files.stats.value, id, { chars, manual, worked, typed: typedForRun }));
 });
 
 bridge.on('status', publishState);

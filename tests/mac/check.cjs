@@ -123,6 +123,9 @@ async function checkProgram() {
     hands('key', 36);
     await sleep(1500);
     ok('quick search inserts into the previous app', await saved('Hello from BinderHello from Binder'), JSON.stringify(fs.readFileSync(file, 'utf8')));
+    const stats = (await state()).stats;
+    const today = Object.values(stats.days)[0];
+    ok('statistics count real use', stats.templates.s === 2 && stats.automations.one === 1 && today.templates === 2 && today.chars === 17 * 2 - 4 - 10, JSON.stringify(stats));
     // Кнопка у віконці виконання теж має слухатися справжньої мишки.
     hands('key', 12, 'control', 'shift');
     await sleep(600);

@@ -5,6 +5,7 @@ const PATHS = {
   templates: 'M5 4h14v16H5zM9 9h6M9 13h6',
   automations: 'M13 3 5 14h6l-1 7 8-11h-6z',
   tabs: 'M3 19V6h7l2 3h9v10zM3 9h9',
+  stats: 'M5 20V11M12 20V4M19 20v-6',
   history: 'M12 7v5l3 2M12 21a9 9 0 1 0-9-9M3 7v5h5',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4',
